@@ -1,7 +1,7 @@
 "use server";
 
 import crypto from "crypto";
-import { google } from "@ai-sdk/google";
+import { aiModel } from "@/lib/ai";
 import { generateText, Output } from "ai";
 import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -259,8 +259,7 @@ async function getReusableOrGeneratedStatement(topic: string, usedStatementIds: 
   }
 
   const result = await generateText({
-    model: google("gemini-2.5-flash-lite"),
-    temperature: 0.9,
+    model: aiModel,
     prompt: `Buat satu pernyataan singkat untuk game sosial debat bernama Statie.
 
 Topik: ${topic}
@@ -313,8 +312,7 @@ async function scoreStatieRound(roundId: string) {
   }).join("\n\n---\n\n");
 
   const result = await generateText({
-    model: google("gemini-2.5-flash-lite"),
-    temperature: 0.2,
+    model: aiModel,
     output: Output.object({
       name: "StatieDebateScore",
       description: "Point scores and summary for a casual debate game round.",
@@ -742,8 +740,7 @@ export async function scoreStatieLiveRound(input: {
     ].join("\n")).join("\n\n---\n\n");
 
     const result = await generateText({
-      model: google("gemini-2.5-flash-lite"),
-      temperature: 0.2,
+      model: aiModel,
       output: Output.object({
         name: "StatieDebateScore",
         description: "Point scores and summary for a casual debate game round.",

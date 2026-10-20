@@ -1,4 +1,4 @@
-import { google } from "@ai-sdk/google";
+import { aiModel } from "@/lib/ai";
 import {
   generateText,
   NoObjectGeneratedError,
@@ -152,8 +152,7 @@ export async function POST(request: Request) {
     }
 
     const result = await generateText({
-      model: google("gemini-2.5-flash-lite"),
-      temperature: 0,
+      model: aiModel,
       timeout: EXTRACTION_TIMEOUT,
       output: Output.object({
         name: "InboundShareEntryDraft",

@@ -1,4 +1,4 @@
-import { google } from '@ai-sdk/google';
+import { aiModel } from '@/lib/ai';
 import { generateText, NoObjectGeneratedError, Output } from 'ai';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -53,8 +53,7 @@ export async function POST(request: NextRequest) {
     const base64Image = Buffer.from(imageBuffer).toString('base64');
 
     const result = await generateText({
-      model: google('gemini-2.5-flash-lite'),
-      temperature: 0,
+      model: aiModel,
       output: Output.object({
         name: 'SplitBillReceiptData',
         description: 'Itemized receipt data for a split bill calculator',
