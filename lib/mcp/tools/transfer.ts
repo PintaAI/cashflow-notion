@@ -59,7 +59,7 @@ export function registerTransferTools(server: McpServer) {
           prisma.management.findUnique({ where: { id: toManagementId }, select: { name: true, category: true } }),
         ]);
         if (!fromManagement || !toManagement) throw new Error("Wallet not found");
-        const isInvestmentTransfer = toManagement.category === "INVESTMENT";
+        const isInvestmentTransfer = fromManagement.category === "INVESTMENT" || toManagement.category === "INVESTMENT";
 
         const today = date ?? (() => {
           const now = new Date();

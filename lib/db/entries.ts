@@ -307,6 +307,7 @@ export async function getCalendarEntries(
     const mapped = toEntry(entry);
     result[dateKey].entries.push(mapped);
 
+    if (entry.isInvestmentTransfer) continue;
     if (entry.io === "Income") {
       result[dateKey].income += entry.nominal;
     } else if (entry.io === "Expenses") {

@@ -128,17 +128,18 @@ async function detectInvestmentTransferFlag(
   managementId: string,
   name: string,
 ): Promise<boolean> {
-  if (!name.startsWith("Transfer ")) return false;
+  // Transfers into or out of an investment wallet, from either leg's perspective.
+  const prefix = name.startsWith("Transfer to ") ? "Transfer to " : name.startsWith("Transfer from ") ? "Transfer from " : null;
+  if (!prefix) return false;
   const host = await tx.management.findUnique({ where: { id: managementId }, select: { category: true } });
-  if (name.startsWith("Transfer from ")) return host?.category === "INVESTMENT";
-  if (!name.startsWith("Transfer to ")) return false;
-  const targetName = name.slice("Transfer to ".length).split(" · ")[0].trim();
-  if (!targetName) return false;
-  const destination = await tx.management.findFirst({
-    where: { name: targetName, category: "INVESTMENT", members: { some: { userId } } },
+  if (host?.category === "INVESTMENT") return true;
+  const counterpartName = name.slice(prefix.length).split(" · ")[0].trim();
+  if (!counterpartName) return false;
+  const counterpart = await tx.management.findFirst({
+    where: { name: counterpartName, category: "INVESTMENT", members: { some: { userId } } },
     select: { id: true },
   });
-  return Boolean(destination);
+  return Boolean(counterpart);
 }
 
 async function applyMutation(managementId: string, userId: string, mutation: EntrySyncMutation): Promise<EntrySyncMutationResult> {

@@ -219,7 +219,7 @@ export function CashflowCalendar() {
     return entries;
   }, [selectedDayData, ioFilter, categoryFilter]);
   const selectedEntriesTotal = React.useMemo(() => {
-    return selectedEntries.reduce((total, entry) => total + (entry.io === "Income" ? entry.nominal : -entry.nominal), 0);
+    return selectedEntries.reduce((total, entry) => (entry.isInvestmentTransfer ? total : total + (entry.io === "Income" ? entry.nominal : -entry.nominal)), 0);
   }, [selectedEntries]);
 
   const hasFilteredEntries = selectedEntries.length > 0;

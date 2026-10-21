@@ -271,7 +271,7 @@ export async function transferBetweenManagements(data: {
     prisma.management.findUnique({ where: { id: data.toManagementId }, select: { name: true, category: true } }),
   ]);
   if (!fromManagement || !toManagement) throw new Error("Wallet not found");
-  const isInvestmentTransfer = toManagement.category === "INVESTMENT";
+  const isInvestmentTransfer = fromManagement.category === "INVESTMENT" || toManagement.category === "INVESTMENT";
 
   const date = data.date ?? todayDateKey();
   const note = data.note?.trim();
