@@ -30,8 +30,10 @@ export async function getSummary(managementId: string): Promise<CashflowSummary>
   dayWindowDate.setDate(dayWindowDate.getDate() - 90);
   const dayWindow = formatDate(dayWindowDate);
 
-  const [entryCount, incomeAgg, expensesAgg, categoryRows, dayRows] = await Promise.all([
+  const [entryCount, balanceRows, incomeAgg, expensesAgg, categoryRows, dayRows] = await Promise.all([
     prisma.entry.count({ where: { managementId, deletedAt: null } }),
+    // The wallet balance counts every entry, investment transfers included.
+    prisma.entry.groupBy({ by: ["io"], where: { managementId, deletedAt: null }, _sum: { nominal: true } }),
     prisma.entry.aggregate({ where: { managementId, io: "Income", deletedAt: null, isInvestmentTransfer: false }, _sum: { nominal: true } }),
     prisma.entry.aggregate({ where: { managementId, io: "Expenses", deletedAt: null, isInvestmentTransfer: false }, _sum: { nominal: true } }),
     prisma.$queryRaw<SummaryCategoryRow[]>`
@@ -104,7 +106,12 @@ export async function getSummary(managementId: string): Promise<CashflowSummary>
     }
   }
 
-  summary.balance = summary.totalIncome - summary.totalExpenses;
+  // Income/expense totals exclude investment transfers, but the balance is the
+  // wallet's real balance, matching the mobile app and the audit balance.
+  summary.balance = balanceRows.reduce(
+    (balance, row) => balance + (row.io === "Income" ? 1 : row.io === "Expenses" ? -1 : 0) * (row._sum.nominal ?? 0),
+    0,
+  );
 
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
