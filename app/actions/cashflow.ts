@@ -17,10 +17,8 @@ import { assertManagementAccess, resolveManagementId, getSession } from "@/lib/m
 import { checkBudgetAlerts } from "@/lib/budget-alerts";
 import { prisma } from "@/lib/db";
 import { entryCreatorSelect, toEntry as mapDbEntry } from "@/lib/db/entries";
-import { SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { createWalletTransfer } from "@/lib/db/transfers";
 import { isUniqueConstraintError } from "@/lib/api/client-id";
-
-const VALID_CURRENCIES = new Set(SUPPORTED_CURRENCIES.map((currency) => currency.code));
 
 export async function fetchAllEntries(managementId?: string): Promise<CashflowEntry[]> {
   managementId = await resolveManagementId(managementId);
@@ -221,30 +219,6 @@ export async function removeEntry(pageId: string, managementId?: string): Promis
   return deleteEntry(pageId, managementId);
 }
 
-async function ensureTransferCategory(managementId: string, name: "Transfer In" | "Transfer Out", io: IOType) {
-  const existing = await prisma.category.findFirst({
-    where: { managementId, name },
-    select: { id: true },
-  });
-  if (existing) return existing.id;
-
-  const category = await prisma.category.create({
-    data: {
-      managementId,
-      name,
-      color: io === "Income" ? "green" : "gray",
-      icon: io === "Income" ? "MoneyReceiveIcon" : "MoneySendIcon",
-    },
-    select: { id: true },
-  });
-  return category.id;
-}
-
-function todayDateKey() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
 export async function transferBetweenManagements(data: {
   fromManagementId?: string;
   toManagementId: string;
@@ -259,82 +233,7 @@ export async function transferBetweenManagements(data: {
   const fromManagementId = await resolveManagementId(data.fromManagementId);
   const { session } = await assertManagementAccess(data.toManagementId);
 
-  if (fromManagementId === data.toManagementId) {
-    throw new Error("Destination wallet must be different");
-  }
-  if (data.nominal <= 0) {
-    throw new Error("Amount must be greater than 0");
-  }
-
-  const [fromManagement, toManagement] = await Promise.all([
-    prisma.management.findUnique({ where: { id: fromManagementId }, select: { name: true, category: true } }),
-    prisma.management.findUnique({ where: { id: data.toManagementId }, select: { name: true, category: true } }),
-  ]);
-  if (!fromManagement || !toManagement) throw new Error("Wallet not found");
-  const isInvestmentTransfer = fromManagement.category === "INVESTMENT" || toManagement.category === "INVESTMENT";
-
-  const date = data.date ?? todayDateKey();
-  const note = data.note?.trim();
-  const fromName = note || `Transfer to ${toManagement.name}`;
-  const toName = note || `Transfer from ${fromManagement.name}`;
-  const originalNominal = data.originalNominal ?? data.nominal;
-  const originalCurrency = data.originalCurrency ?? "IDR";
-  const exchangeRateToIdr = data.exchangeRateToIdr ?? 1;
-  const exchangeRateAt = data.exchangeRateAt ?? new Date();
-
-  if (!Number.isFinite(originalNominal) || originalNominal <= 0) {
-    throw new Error("Original amount must be greater than 0");
-  }
-  if (!VALID_CURRENCIES.has(originalCurrency)) {
-    throw new Error("Invalid original currency");
-  }
-  if (!Number.isFinite(exchangeRateToIdr) || exchangeRateToIdr <= 0) {
-    throw new Error("Exchange rate must be greater than 0");
-  }
-
-  const [fromCategoryId, toCategoryId] = await Promise.all([
-    ensureTransferCategory(fromManagementId, "Transfer Out", "Expenses"),
-    ensureTransferCategory(data.toManagementId, "Transfer In", "Income"),
-  ]);
-
-  const [fromEntry, destinationEntry] = await prisma.$transaction([
-    prisma.entry.create({
-      data: {
-        managementId: fromManagementId,
-        name: fromName,
-        nominal: data.nominal,
-        originalNominal,
-        originalCurrency,
-        exchangeRateToIdr,
-        exchangeRateAt,
-        categoryId: fromCategoryId,
-        date,
-        io: "Expenses",
-        isInvestmentTransfer,
-        createdById: session.user.id,
-      },
-      include: { category: true, createdBy: { select: entryCreatorSelect } },
-    }),
-    prisma.entry.create({
-      data: {
-        managementId: data.toManagementId,
-        name: toName,
-        nominal: data.nominal,
-        originalNominal,
-        originalCurrency,
-        exchangeRateToIdr,
-        exchangeRateAt,
-        categoryId: toCategoryId,
-        date,
-        io: "Income",
-        isInvestmentTransfer,
-        createdById: session.user.id,
-      },
-      include: { category: true, createdBy: { select: entryCreatorSelect } },
-    }),
-  ]);
-
-  return { fromEntry: mapDbEntry(fromEntry), toEntry: mapDbEntry(destinationEntry) };
+  return createWalletTransfer({ ...data, fromManagementId, userId: session.user.id });
 }
 
 export async function fetchCalendarEntries(

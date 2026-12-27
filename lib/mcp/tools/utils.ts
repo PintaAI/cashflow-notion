@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { prisma } from "@/lib/db";
 import { getAllRates } from "@/lib/exchange-rates";
 import { convertFromIdr, convertToIdr } from "@/lib/currency";
@@ -83,4 +83,68 @@ export async function toIdrAmount(nominal: number, ctx?: UserCurrencyContext): P
 export function fromIdrAmount(amount: number, ctx: UserCurrencyContext): number {
   if (ctx.currency === "IDR") return amount;
   return convertFromIdr(amount, ctx.currency, ctx.rate);
+}
+
+export interface McpWallet {
+  id: string;
+  name: string;
+  category: string | null;
+  role: string;
+  memberCount: number;
+  isActive: boolean;
+}
+
+/** Wallets the current user belongs to; the active one is the request's default wallet. */
+export async function listUserWallets(): Promise<McpWallet[]> {
+  const activeId = getManagementId();
+  const memberships = await prisma.managementMember.findMany({
+    where: { userId: getUserId() },
+    include: { management: { select: { id: true, name: true, category: true, _count: { select: { members: true } } } } },
+    orderBy: { joinedAt: "asc" },
+  });
+  return memberships.map(({ management, role }) => ({
+    id: management.id,
+    name: management.name,
+    category: management.category,
+    role,
+    memberCount: management._count.members,
+    isActive: management.id === activeId,
+  }));
+}
+
+/**
+ * Resolves a wallet by id or case-insensitive name among the user's wallets.
+ * Without a reference it returns the request's active wallet.
+ */
+export async function resolveWallet(ref?: string, wallets?: McpWallet[]): Promise<McpWallet> {
+  const all = wallets ?? await listUserWallets();
+  const value = ref?.trim();
+  const available = () => all.map((wallet) => wallet.name).join(", ");
+  if (!value) {
+    const active = all.find((wallet) => wallet.isActive);
+    if (!active) throw new Error(`No active wallet. Pass wallet as one of: ${available()}`);
+    return active;
+  }
+  const byId = all.find((wallet) => wallet.id === value);
+  if (byId) return byId;
+  const byName = all.filter((wallet) => wallet.name.toLowerCase() === value.toLowerCase());
+  if (byName.length === 1) return byName[0];
+  if (byName.length > 1) throw new Error(`More than one wallet is named "${value}". Use its id instead.`);
+  throw new Error(`Wallet "${value}" not found. Available wallets: ${available()}`);
+}
+
+/** Real wallet balances in IDR, investment transfers included. */
+export async function getWalletBalances(walletIds: string[]): Promise<Map<string, number>> {
+  const rows = await prisma.entry.groupBy({
+    by: ["managementId", "io"],
+    where: { managementId: { in: walletIds }, deletedAt: null },
+    _sum: { nominal: true },
+  });
+  const balances = new Map(walletIds.map((id) => [id, 0]));
+  for (const row of rows) {
+    if (!row.managementId) continue;
+    const sign = row.io === "Income" ? 1 : row.io === "Expenses" ? -1 : 0;
+    balances.set(row.managementId, (balances.get(row.managementId) ?? 0) + sign * (row._sum.nominal ?? 0));
+  }
+  return balances;
 }

@@ -1,5 +1,5 @@
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
-import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
+import type { AuthInfo } from "@modelcontextprotocol/server";
 import { prisma } from "@/lib/db";
 import { managementContext } from "@/lib/mcp/tools/utils";
 import { verifyAccessToken, isOAuthAccessToken } from "@/lib/oauth/server";
@@ -16,12 +16,8 @@ const rawMcpHandler = createMcpHandler(
   {
     serverInfo: {
       name: "cashflow",
-      version: "0.1.0",
+      version: "0.2.0",
     },
-  },
-  {
-    basePath: "/api",
-    maxDuration: 60,
     verboseLogs: process.env.NODE_ENV === "development",
   },
 );

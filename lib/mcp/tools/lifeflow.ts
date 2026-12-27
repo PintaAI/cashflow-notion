@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { withLifeFlowTransaction } from "@/lib/lifeflow/store";
@@ -31,7 +31,7 @@ export function registerLifeFlowTools(server: McpServer, annotations: { readOnly
     title: "Manage LifeFlow Item",
     description: "Create, update, or delete a habit or event definition. Recurrence is virtual and ends_on is inclusive. Habits require recurrence (omitted recurrence defaults daily); events may be one-off. Timed items may overlap. Changing starts_on, frequency, interval, weekdays, or ends_on requires reset_history=true and soft-deletes logs and exceptions.",
     annotations,
-    inputSchema: { action: z.enum(["create", "update", "delete"]), ...itemFields },
+    inputSchema: z.object({ action: z.enum(["create", "update", "delete"]), ...itemFields }),
   }, async (input) => {
     try {
       requireMcpScope("lifeflow:write");
@@ -78,7 +78,7 @@ export function registerLifeFlowTools(server: McpServer, annotations: { readOnly
   server.registerTool("lifeflow_habit_log", {
     title: "Set LifeFlow Habit Completion",
     description: "Complete or uncomplete one eligible local date. Events and protected system habits cannot be completed manually. Absence of a log means incomplete.", annotations,
-    inputSchema: { item_id: z.string(), date: z.string(), completed: z.boolean().default(true) },
+    inputSchema: z.object({ item_id: z.string(), date: z.string(), completed: z.boolean().default(true) }),
   }, async ({ item_id, date, completed }) => {
     try {
       requireMcpScope("lifeflow:write"); const userId = getUserId(), now = new Date();
@@ -96,7 +96,7 @@ export function registerLifeFlowTools(server: McpServer, annotations: { readOnly
   server.registerTool("lifeflow_event_occurrence", {
     title: "Manage LifeFlow Event Occurrence",
     description: "Update, move, cancel, or restore one real occurrence of a recurring event. Updates inherit omitted fields and store a complete snapshot. Cancellation and restore use synchronized tombstones; overlap is allowed.", annotations,
-    inputSchema: { action: z.enum(["update", "cancel", "restore"]), item_id: z.string(), original_date: z.string(), replacement_date: z.string().optional(), name: z.string().optional(), color: z.string().optional(), start_time: z.string().nullable().optional(), end_time: z.string().nullable().optional(), break_durations: z.array(z.number().int().positive().multipleOf(5)).optional() },
+    inputSchema: z.object({ action: z.enum(["update", "cancel", "restore"]), item_id: z.string(), original_date: z.string(), replacement_date: z.string().optional(), name: z.string().optional(), color: z.string().optional(), start_time: z.string().nullable().optional(), end_time: z.string().nullable().optional(), break_durations: z.array(z.number().int().positive().multipleOf(5)).optional() }),
   }, async (input) => {
     try {
       requireMcpScope("lifeflow:write"); const userId = getUserId(), now = new Date();
