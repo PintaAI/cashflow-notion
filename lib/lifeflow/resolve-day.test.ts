@@ -34,12 +34,13 @@ test("weekly intervals use Monday weeks and selected weekdays", () => {
   assert.equal(recurrenceApplies(value, "2026-08-21"), true);
 });
 
-test("monthly and yearly recurrence skip impossible dates", () => {
+test("monthly and yearly recurrence use the last day of shorter months", () => {
   const monthly = item({ recurrence_frequency: "monthly" });
-  assert.equal(recurrenceApplies(monthly, "2024-02-29"), false);
+  assert.equal(recurrenceApplies(monthly, "2024-02-29"), true);
   assert.equal(recurrenceApplies(monthly, "2024-03-31"), true);
   const yearly = item({ starts_on: "2024-02-29", recurrence_frequency: "yearly" });
-  assert.equal(recurrenceApplies(yearly, "2025-02-28"), false);
+  assert.equal(recurrenceApplies(yearly, "2025-02-28"), true);
+  assert.equal(recurrenceApplies(yearly, "2028-02-28"), false);
   assert.equal(recurrenceApplies(yearly, "2028-02-29"), true);
 });
 

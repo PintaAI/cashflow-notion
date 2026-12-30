@@ -1,9 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { createEntry, deleteEntry, getSummary, prisma, updateEntry } from "@/lib/db";
-import { habitLogPayloadSchema, itemExceptionPayloadSchema, itemPayloadSchema } from "@/lib/lifeflow/contract";
-import { resolveLifeFlowDay } from "@/lib/lifeflow/resolve-day";
 import { registerLifeFlowTools } from "./lifeflow";
+import { registerRecurringTools } from "./recurring";
 import { createWalletTransfer } from "@/lib/db/transfers";
 import { fromIdrAmount, getUserCurrencyContext, getUserId, getWalletBalances, isValidDate, listUserWallets, ok, requireMcpScope, resolveWallet, toIdrAmount, toolError, type McpWallet } from "./utils";
 
@@ -181,29 +180,6 @@ export function registerEssentialTools(server: McpServer) {
     } catch (error) { return toolError(error); }
   });
 
-  server.registerTool("lifeflow_today", {
-    title: "LifeFlow Day",
-    description: "Return unified habit and event occurrences for one floating local date. Recurrence is virtual, inclusive end dates and exceptions are applied, and habit completion is attached.",
-    annotations: readAnnotations,
-    inputSchema: z.object({ date: z.string().describe("Local calendar date in YYYY-MM-DD format.") }),
-  }, async ({ date }) => {
-    try {
-      requireMcpScope("lifeflow:read");
-      if (!isValidDate(date)) throw new Error("date must be YYYY-MM-DD");
-      const entities = await prisma.lifeFlowEntity.findMany({
-        where: { userId: getUserId(), deletedAt: null },
-      });
-      const parseKind = <T>(kind: string, schema: z.ZodType<T>) => entities
-        .filter((item) => item.kind === kind)
-        .map((item) => schema.parse(item.payload));
-       const items = parseKind("item", itemPayloadSchema);
-       const logs = parseKind("habit_log", habitLogPayloadSchema).filter((log) => log.date === date);
-       const occurrences = resolveLifeFlowDay(date, items, parseKind("item_exception", itemExceptionPayloadSchema), logs);
-       return ok("LifeFlow day ready.", {
-         date,
-         occurrences,
-      });
-    } catch (error) { return toolError(error); }
-  });
-  registerLifeFlowTools(server, writeAnnotations);
+  registerRecurringTools(server, writeAnnotations);
+  registerLifeFlowTools(server, writeAnnotations, readAnnotations);
 }

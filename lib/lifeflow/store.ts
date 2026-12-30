@@ -35,7 +35,14 @@ export async function applyLifeFlowMutations(tx: Prisma.TransactionClient, userI
 
   const finalLive = new Map<string, { kind: string; id: string; data: Record<string, unknown> }>();
   for (const entity of stored) {
-    if (!entity.deletedAt && entity.payload) finalLive.set(keyOf(entity), { kind: entity.kind, id: entity.entityId, data: entity.payload as Record<string, unknown> });
+    if (entity.deletedAt || !entity.payload) continue;
+    // Rows written before MCP validated its payloads must not block every sync.
+    if ((entity.kind === "habit_log" && !habitLogPayloadSchema.safeParse(entity.payload).success)
+      || (entity.kind === "item_exception" && !itemExceptionPayloadSchema.safeParse(entity.payload).success)) {
+      console.warn("[lifeflow] ignored invalid stored entity", entity.kind, entity.entityId);
+      continue;
+    }
+    finalLive.set(keyOf(entity), { kind: entity.kind, id: entity.entityId, data: entity.payload as Record<string, unknown> });
   }
   for (const entity of effective) {
     const key = keyOf({ kind: entity.kind, entityId: entity.id });

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
-import { formatDate } from "@/lib/db/dates";
+import { todayInAppTimezone } from "@/lib/date";
+import { addDaysToKey, recurringEntryId, takeDueRecurringDates } from "@/lib/recurring-schedule";
 import type { IOType, RecurringEntryData, RecurringFrequency } from "@/lib/db/types";
 
 async function assertCategoryBelongsToManagement(categoryId: string | null | undefined, managementId: string) {
@@ -110,7 +111,14 @@ export async function updateRecurringEntry(
 ): Promise<RecurringEntryData> {
   await assertCategoryBelongsToManagement(data.categoryId, managementId);
 
+  // Resuming continues from today instead of recording everything it paused over.
+  const yesterday = addDaysToKey(todayInAppTimezone(), -1);
+  const resumed = data.active === true
+    ? await prisma.recurringEntry.findFirst({ where: { id, managementId, active: false }, select: { lastGenerated: true } })
+    : null;
+
   const updateData = {
+    ...(resumed && (resumed.lastGenerated ?? "") < yesterday && { lastGenerated: yesterday }),
     ...(data.name !== undefined && { name: data.name }),
     ...(data.nominal !== undefined && { nominal: data.nominal }),
     ...(data.categoryId !== undefined && { categoryId: data.categoryId }),
@@ -162,60 +170,60 @@ export async function deleteRecurringEntry(id: string, managementId: string): Pr
   await prisma.recurringEntry.deleteMany({ where: { id, managementId } });
 }
 
-function shouldGenerateToday(
-  entry: { frequency: string; dayOfWeek: number | null; dayOfMonth: number | null; monthOfYear: number | null; startDate: string; endDate: string | null; lastGenerated: string | null },
-  today: string,
-): boolean {
-  if (today < entry.startDate) return false;
-  if (entry.endDate && today > entry.endDate) return false;
-  if (entry.lastGenerated && entry.lastGenerated >= today) return false;
+/** Bounds one catch-up run; the next run continues from lastGenerated. */
+const GENERATION_LIMIT = 50;
 
-  const todayDate = new Date(today);
-  const dayOfWeek = todayDate.getDay();
-  const dayOfMonth = todayDate.getDate();
-  const month = todayDate.getMonth() + 1;
-
-  if (entry.frequency === "daily") return true;
-  if (entry.frequency === "weekly") return entry.dayOfWeek === dayOfWeek;
-  if (entry.frequency === "monthly") return entry.dayOfMonth === dayOfMonth;
-  if (entry.frequency === "yearly") return entry.monthOfYear === month && entry.dayOfMonth === dayOfMonth;
-
-  return false;
-}
-
-export async function generateRecurringEntries(managementId: string): Promise<number> {
-  const today = formatDate(new Date());
-  const entries = await prisma.recurringEntry.findMany({
-    where: { managementId, active: true },
-    include: { category: true },
-  });
+export async function generateRecurringEntries(managementId: string, today = todayInAppTimezone()): Promise<number> {
+  const entries = await prisma.recurringEntry.findMany({ where: { managementId, active: true } });
 
   let generated = 0;
+  let remaining = GENERATION_LIMIT;
 
   for (const recurring of entries) {
-    if (!shouldGenerateToday(recurring, today)) continue;
+    if (remaining <= 0) break;
+    let dates: string[];
+    try {
+      dates = takeDueRecurringDates(recurring, today, remaining);
+    } catch (error) {
+      // One malformed rule must not block the wallet's other rules.
+      console.warn("[recurring] skipped invalid rule", recurring.id, error);
+      continue;
+    }
+    if (dates.length === 0) continue;
+    remaining -= dates.length;
 
-    await prisma.entry.create({
-      data: {
-        name: recurring.name,
-        nominal: recurring.nominal,
-        originalNominal: recurring.nominal,
-        originalCurrency: "IDR",
-        exchangeRateToIdr: 1,
-        exchangeRateAt: new Date(),
-        categoryId: recurring.categoryId,
-        date: today,
-        io: recurring.io,
-        managementId,
+    // Entries recorded by older app versions have random ids.
+    const recorded = await prisma.entry.findMany({
+      where: {
+        managementId, name: recurring.name, nominal: recurring.nominal, io: recurring.io,
+        date: { in: dates }, deletedAt: null, NOT: { id: { startsWith: "auto-" } },
       },
+      select: { date: true },
     });
+    const recordedDates = new Set(recorded.map((entry) => entry.date));
 
-    await prisma.recurringEntry.update({
-      where: { id: recurring.id },
-      data: { lastGenerated: today },
-    });
-
-    generated++;
+    // The deterministic id makes this a no-op for occurrences that a phone
+    // already uploaded, including ones the user has since deleted.
+    const [created] = await prisma.$transaction([
+      prisma.entry.createMany({
+        data: dates.filter((date) => !recordedDates.has(date)).map((date) => ({
+          id: recurringEntryId(recurring.id, date),
+          name: recurring.name,
+          nominal: recurring.nominal,
+          originalNominal: recurring.nominal,
+          originalCurrency: "IDR",
+          exchangeRateToIdr: 1,
+          exchangeRateAt: new Date(),
+          categoryId: recurring.categoryId,
+          date,
+          io: recurring.io,
+          managementId,
+        })),
+        skipDuplicates: true,
+      }),
+      prisma.recurringEntry.update({ where: { id: recurring.id }, data: { lastGenerated: dates.at(-1) } }),
+    ]);
+    generated += created.count;
   }
 
   return generated;

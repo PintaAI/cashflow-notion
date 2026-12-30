@@ -85,6 +85,8 @@ export type EntrySyncMutation = {
   operation: "create" | "update" | "delete";
   entryId?: string;
   clientId?: string;
+  /** Untouched automatic entry: keep whatever the server already has under this id. */
+  ifAbsent?: boolean;
   data?: {
     name?: string; nominal?: number; originalNominal?: number; originalCurrency?: string; exchangeRateToIdr?: number;
     exchangeRateAt?: string; categoryId?: string | null; date?: string; io?: IOType;
@@ -177,7 +179,13 @@ async function applyMutation(managementId: string, userId: string, mutation: Ent
         const decision = decideCreateRetry(existing?.managementId ?? null, managementId);
         if (decision === "forbidden") throw new Error("Entry not found");
         const createData = { id: mutation.clientId, name: data.name, nominal: data.nominal, originalNominal: data.originalNominal ?? data.nominal, originalCurrency: data.originalCurrency ?? "IDR", exchangeRateToIdr: data.exchangeRateToIdr ?? 1, exchangeRateAt: data.exchangeRateAt ? new Date(data.exchangeRateAt) : new Date(), categoryId: data.categoryId, date: data.date, io: data.io, isInvestmentTransfer, managementId, createdById: userId };
-        entry = decision === "create"
+        if (decision === "update" && mutation.ifAbsent) {
+          // Another device or the web generated this occurrence first, and the
+          // user may have edited or deleted it. Touch the row so this client
+          // pulls that state, but acknowledge the older version so it applies.
+          entry = await tx.entry.findUniqueOrThrow({ where: { id: mutation.clientId } });
+          await tx.entry.update({ where: { id: entry.id }, data: { updatedAt: new Date() } });
+        } else entry = decision === "create"
           ? await tx.entry.create({ data: createData })
           : await tx.entry.update({ where: { id: mutation.clientId }, data: { ...common, deletedAt: null } });
       } else {

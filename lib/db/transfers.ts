@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { entryCreatorSelect, toEntry } from "@/lib/db/entries";
 import type { CashflowEntry, IOType } from "@/lib/db/types";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { todayInAppTimezone } from "@/lib/date";
 
 const VALID_CURRENCIES = new Set(SUPPORTED_CURRENCIES.map((currency) => currency.code));
 
@@ -22,11 +23,6 @@ async function ensureTransferCategory(managementId: string, name: "Transfer In" 
     select: { id: true },
   });
   return category.id;
-}
-
-function todayDateKey() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 /**
@@ -59,7 +55,7 @@ export async function createWalletTransfer(data: {
   if (!fromManagement || !toManagement) throw new Error("Wallet not found");
   const isInvestmentTransfer = fromManagement.category === "INVESTMENT" || toManagement.category === "INVESTMENT";
 
-  const date = data.date ?? todayDateKey();
+  const date = data.date ?? todayInAppTimezone();
   const note = data.note?.trim();
   const fromName = note || `Transfer to ${toManagement.name}`;
   const toName = note || `Transfer from ${fromManagement.name}`;

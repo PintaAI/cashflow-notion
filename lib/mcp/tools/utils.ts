@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import { ZodError } from "zod";
 import { prisma } from "@/lib/db";
 import { getAllRates } from "@/lib/exchange-rates";
 import { convertFromIdr, convertToIdr } from "@/lib/currency";
@@ -25,7 +26,9 @@ export function ok(message: string, data?: unknown): CallToolResult {
 }
 
 export function toolError(error: unknown): CallToolResult {
-  const message = error instanceof Error ? error.message : "Unknown error";
+  const message = error instanceof ZodError
+    ? error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ")
+    : error instanceof Error ? error.message : "Unknown error";
   return {
     content: [{ type: "text", text: message }],
     isError: true,

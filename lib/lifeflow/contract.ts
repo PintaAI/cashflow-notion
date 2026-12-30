@@ -135,7 +135,7 @@ export function recurrenceSignature(item: ItemPayload) {
     item.starts_on,
     item.recurrence_frequency,
     item.recurrence_interval,
-    JSON.parse(item.recurrence_weekdays_json),
+    (JSON.parse(item.recurrence_weekdays_json) as string[]).sort(),
     item.recurrence_ends_on,
   ]);
 }
