@@ -5,14 +5,15 @@ import {
   AUTH_CODE_EXPIRY_SECONDS,
   TOKEN_EXPIRY_SECONDS,
   SCOPES_SUPPORTED,
-  parseScopeString,
+  getRequestedScopes,
   isOAuthAccessToken,
+  isRefreshTokenExpired,
   type AuthorizationRequest,
   type TokenResponse,
   type OAuthClientInfo,
 } from "./types";
 
-export { isOAuthAccessToken } from "./types";
+export { getRequestedScopes, isOAuthAccessToken } from "./types";
 
 function generateAccessToken(): string {
   return "oat_" + crypto.randomBytes(32).toString("hex");
@@ -217,18 +218,6 @@ export function validateAuthorizationRequest(
   return null;
 }
 
-export function getRequestedScopes(
-  scopeParam: string | undefined,
-  client: OAuthClientInfo,
-): string[] {
-  const requested = parseScopeString(scopeParam);
-  if (requested.length === 0) {
-    return parseScopeString(client.scope);
-  }
-  const clientScopes = parseScopeString(client.scope);
-  return requested.filter((s) => clientScopes.includes(s));
-}
-
 export type AuthorizationResult =
   | { approved: true; redirectUri: string }
   | { approved: false; error: string; errorDescription?: string };
@@ -390,7 +379,7 @@ export async function exchangeRefreshToken(
     throw new Error("Refresh token has been revoked");
   }
 
-  if (existing.expiresAt < currentDate()) {
+  if (isRefreshTokenExpired(existing.createdAt, currentDate())) {
     throw new Error("Refresh token has expired");
   }
 

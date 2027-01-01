@@ -11,7 +11,7 @@ import {
 } from "@/lib/oauth/server";
 import { handleOAuthAuthorize } from "@/app/actions/oauth";
 import { Button } from "@/components/ui/button";
-import { SCOPES_SUPPORTED } from "@/lib/oauth/types";
+import { SCOPE_LABELS, SCOPES_SUPPORTED } from "@/lib/oauth/types";
 import type { AuthorizationRequest } from "@/lib/oauth/types";
 
 async function autoApprove(
@@ -176,13 +176,7 @@ export default async function OAuthAuthorizePage(props: {
                       : "text-muted-foreground line-through"
                   }
                 >
-                  {s === "cashflow:read"
-                    ? "Read your cashflow entries and analytics"
-                    : ""}
-                  {s === "cashflow:write"
-                    ? "Create, update, and delete entries"
-                    : ""}
-                  {!s.startsWith("cashflow:") ? s : ""}
+                  {SCOPE_LABELS[s] ?? s}
                 </span>
               </li>
             ))}

@@ -1,4 +1,5 @@
 import { protectedResourceHandler } from "mcp-handler";
+import { SCOPES_SUPPORTED } from "@/lib/oauth/types";
 
 const baseUrl = process.env.BETTER_AUTH_URL || "http://localhost:3000";
 
@@ -7,7 +8,12 @@ const handler = protectedResourceHandler({
 });
 
 export async function GET(req: Request) {
-  return handler(req);
+  const response = handler(req);
+  const metadata = await response.json();
+  return Response.json(
+    { ...metadata, scopes_supported: SCOPES_SUPPORTED },
+    { headers: response.headers },
+  );
 }
 
 export async function OPTIONS() {

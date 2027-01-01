@@ -3,6 +3,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { prisma } from "@/lib/db";
 import { managementContext } from "@/lib/mcp/tools/utils";
 import { verifyAccessToken, isOAuthAccessToken } from "@/lib/oauth/server";
+import { advertiseAllScopes } from "@/lib/oauth/types";
 
 import { registerCashflowTools } from "@/lib/mcp/tools";
 
@@ -127,7 +128,7 @@ const authHandler = withMcpAuth(handler, verifyToken, {
 });
 
 async function scopedHandler(req: Request) {
-  return authHandler(req);
+  return advertiseAllScopes(await authHandler(req));
 }
 
 export { scopedHandler as DELETE, scopedHandler as GET, scopedHandler as POST };
